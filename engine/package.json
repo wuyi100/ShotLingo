@@ -1,0 +1,6 @@
+{
+  "name": "shotlingo-engine",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic storyboard compiler used by the shotlingo skill."
+}
