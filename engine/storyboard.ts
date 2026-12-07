@@ -1,22 +1,62 @@
 import { buildDirectorPlan, shotShutter, type DirectorPlan } from "./director.ts";
 import type { ScriptAnalysis } from "./script-analysis.ts";
 
-export type StyleKey = "guoman" | "riman" | "realistic" | "3d" | "ink" | "cyber";
+export type StyleKey =
+  | "guoman"
+  | "riman"
+  | "realistic"
+  | "3d"
+  | "ink"
+  | "cyber"
+  | "american"
+  | "watercolor"
+  | "clay"
+  | "pixel"
+  | "oil"
+  | "noir";
 export type PlatformKey = "jimeng" | "kling" | "generic";
 export type AspectKey = "9:16" | "16:9" | "1:1";
-export type MoodKey = "suspense" | "action" | "healing" | "comedy" | "daily";
+export type MoodKey =
+  | "suspense"
+  | "action"
+  | "healing"
+  | "comedy"
+  | "daily"
+  | "romance"
+  | "thriller"
+  | "scifi"
+  | "growth"
+  | "family";
+export type ShotDuration = number;
+export const SHOT_DURATION_MIN = 4;
+export const SHOT_DURATION_MAX = 30;
+export type ImageModelKey = "seedream45" | "seedream4" | "seedream50";
+export type ReferenceVideoKey = "none" | "camera" | "action" | "transition" | "rhythm" | "all";
+export type VideoEntry = "firstLast" | "omni";
 
 export interface StoryInput {
   story: string;
   style: StyleKey;
+  styleCustomized?: boolean;
+  customStyle?: string;
   aspect: AspectKey;
-  shotDuration: 3 | 5 | 10;
+  shotDuration: ShotDuration;
   platform: PlatformKey;
   shotCount: number;
   protagonist?: string;
   mood: MoodKey;
+  moodCustomized?: boolean;
+  customMood?: string;
   mustHave?: string;
   ending?: string;
+  imageModel: ImageModelKey;
+  referenceVideo: ReferenceVideoKey;
+  referenceVideoFileName?: string;
+  referenceVideoFileMeta?: string;
+  oneTake?: boolean;
+  narration?: string;
+  voiceNote?: string;
+  exclude?: string;
 }
 
 export interface CharacterCard {
@@ -66,6 +106,10 @@ export interface Shot {
   narrative: string;
   pace: string;
   intensity: number;
+  emotion: string;
+  timeline: string;
+  assetList: string[];
+  videoAssetList: string[];
   space: SpaceMode;
   sceneIndex: number;
   sceneName: string;
@@ -99,6 +143,19 @@ export interface Storyboard {
   platform: PlatformKey;
   platformLabel: string;
   mood: MoodKey;
+  imageModel: ImageModelKey;
+  imageModelLabel: string;
+  imageModelNote: string;
+  videoEntry: VideoEntry;
+  videoEntryLabel: string;
+  referenceVideo: ReferenceVideoKey;
+  referenceVideoLabel: string;
+  referenceVideoFileName: string;
+  referenceVideoFileMeta: string;
+  oneTake: boolean;
+  narration: string;
+  voiceNote: string;
+  exclude: string;
   totalDuration: number;
   mustHave: string;
   characters: CharacterCard[];
@@ -112,14 +169,26 @@ export interface Storyboard {
 export const DEFAULT_INPUT: StoryInput = {
   story: "雨夜，外卖员在巷口捡到一只会说话的猫。",
   style: "guoman",
+  styleCustomized: false,
+  customStyle: "",
   aspect: "9:16",
-  shotDuration: 3,
+  shotDuration: 5,
   platform: "jimeng",
   shotCount: 10,
   protagonist: "",
   mood: "suspense",
+  moodCustomized: false,
+  customMood: "",
   mustHave: "",
   ending: "",
+  imageModel: "seedream45",
+  referenceVideo: "none",
+  referenceVideoFileName: "",
+  referenceVideoFileMeta: "",
+  oneTake: false,
+  narration: "",
+  voiceNote: "",
+  exclude: "",
 };
 
 export const STYLE_OPTIONS = [
@@ -159,6 +228,42 @@ export const STYLE_OPTIONS = [
     visual: "赛博朋克动画风格，霓虹冷光，潮湿反光，高对比色彩",
     quality: "电影感构图，霓虹层次清晰，画风统一",
   },
+  {
+    key: "american",
+    label: "美漫",
+    visual: "美式漫画风格，粗黑线稿，强对比色块，网点阴影",
+    quality: "构图有力，轮廓清晰，画风统一",
+  },
+  {
+    key: "watercolor",
+    label: "水彩",
+    visual: "手绘水彩动画风格，纸张纹理，透明叠色，边缘自然晕开",
+    quality: "构图透气，层次清晰，画风统一",
+  },
+  {
+    key: "clay",
+    label: "黏土",
+    visual: "定格黏土动画风格，手作黏土质感，指纹与压痕细节，暖色棚拍光",
+    quality: "材质统一，光影柔和，画风统一",
+  },
+  {
+    key: "pixel",
+    label: "像素",
+    visual: "像素艺术风格，有限色板，硬边像素块，复古游戏构图",
+    quality: "构图清晰，像素边缘完整，画风统一",
+  },
+  {
+    key: "oil",
+    label: "油画",
+    visual: "古典油画风格，厚涂笔触，画布纹理，伦勃朗式明暗",
+    quality: "构图稳重，笔触层次清晰，画风统一",
+  },
+  {
+    key: "noir",
+    label: "黑白",
+    visual: "黑白漫画风格，高反差硬光，网点与排线阴影",
+    quality: "构图有力，黑白层次清晰，画风统一",
+  },
 ] as const satisfies readonly { key: StyleKey; label: string; visual: string; quality: string }[];
 
 export const PLATFORM_OPTIONS = [
@@ -166,6 +271,22 @@ export const PLATFORM_OPTIONS = [
   { key: "kling", label: "可灵", hint: "运镜术语" },
   { key: "generic", label: "通用", hint: "中英混排关键词" },
 ] as const satisfies readonly { key: PlatformKey; label: string; hint: string }[];
+
+
+export const IMAGE_MODEL_OPTIONS = [
+  { key: "seedream45", label: "Seedream 4.5", note: "角色/场景首选：人像、结构、小字更稳" },
+  { key: "seedream4", label: "Seedream 4.0", note: "分镜草稿/批量出图，速度快、成本低" },
+  { key: "seedream50", label: "Seedream 5.0 Lite", note: "知识/检索/信息图更强；人物比例与材质较弱" },
+] as const satisfies readonly { key: ImageModelKey; label: string; note: string }[];
+
+export const REFERENCE_VIDEO_OPTIONS = [
+  { key: "none", label: "不接参考视频", prompt: "" },
+  { key: "camera", label: "参考运镜", prompt: "参考@视频1的运镜与镜头运动" },
+  { key: "action", label: "参考动作", prompt: "参考@视频1的动作与节奏" },
+  { key: "transition", label: "参考转场", prompt: "参考@视频1的转场与镜头切换" },
+  { key: "rhythm", label: "参考节奏/卡点", prompt: "参考@视频1的画面节奏与音乐卡点" },
+  { key: "all", label: "运镜+动作+转场", prompt: "参考@视频1的运镜、动作、转场与节奏" },
+] as const satisfies readonly { key: ReferenceVideoKey; label: string; prompt: string }[];
 
 export const ASPECT_OPTIONS: AspectKey[] = ["9:16", "16:9", "1:1"];
 
@@ -175,6 +296,11 @@ export const MOOD_OPTIONS = [
   { key: "healing", label: "治愈" },
   { key: "comedy", label: "搞笑" },
   { key: "daily", label: "日常" },
+  { key: "romance", label: "浪漫" },
+  { key: "thriller", label: "惊悚" },
+  { key: "scifi", label: "科幻" },
+  { key: "growth", label: "成长" },
+  { key: "family", label: "亲情" },
 ] as const satisfies readonly { key: MoodKey; label: string }[];
 
 export const SHOT_COUNT_OPTIONS = [6, 8, 10, 12];
@@ -328,6 +454,46 @@ const MOOD_BANKS: Record<MoodKey, {
     clues: ["手机屏幕显示着一条没回的消息", "门边多出一把不属于自己的伞", "桌上贴着一张便利贴"],
     hooks: ["手机又震了一下", "站台的灯开始闪", "远处的人还在等"],
   },
+  romance: {
+    label: "浪漫",
+    events: ["对方忽然回头", "手机屏幕亮起一条没发出去的消息", "雨停在两个人之间", "有人轻轻碰了一下手背"],
+    dialogues: ["你还没走啊。", "我以为你不会来。", "先别说话。", "明天还会见面吗？"],
+    emotions: ["眼神先躲开，又忍不住看回去", "嘴角压不住地往上走", "呼吸放轻，怕惊动这一刻"],
+    clues: ["伞柄上多了一道刚系好的红线", "杯沿留着两个人的唇印", "旧照片背后写着一个日期"],
+    hooks: ["那盏灯还亮着", "手机又亮了一下", "远处的脚步声停了"],
+  },
+  thriller: {
+    label: "惊悚",
+    events: ["门锁自己转了一圈", "走廊尽头传来第二声脚步", "灯灭了一盏", "手机收到一段没有画面的录像"],
+    dialogues: ["别出声。", "你刚才看见了吗？", "门不是我关的。", "它就在我们后面。"],
+    emotions: ["呼吸压到最低，瞳孔放大", "肩膀僵住，手指在发抖", "强装镇定，视线却不断往门后飘"],
+    clues: ["墙缝里卡着一截带泥的指甲", "镜面上有一个不属于现场的手印", "监控时间跳过了三分钟"],
+    hooks: ["门后还有呼吸声", "灯又灭了一盏", "走廊深处亮起第二道手电光"],
+  },
+  scifi: {
+    label: "科幻",
+    events: ["舱内警报突然变成倒计时", "城市上空的投影裂开一道缝", "设备自动读取了一段陌生记忆", "脚下的地面开始脱离重力"],
+    dialogues: ["系统在说谎。", "这不是我们的时间线。", "信号来自未来。", "先别碰那个按钮。"],
+    emotions: ["眼神快速扫过数据，像在确认", "呼吸放慢，强迫自己冷静", "瞳孔映着冷蓝色的光"],
+    clues: ["屏幕上多出一行不属于当前语言的坐标", "金属表面浮出被擦除的编号", "倒计时停在同一个数字"],
+    hooks: ["倒计时重新开始", "舷窗外出现第二颗月亮", "耳机里传来自己的声音"],
+  },
+  growth: {
+    label: "成长",
+    events: ["报名表被推回面前", "全场忽然安静下来", "旧伤在关键时刻发作", "有人把话筒递了过来"],
+    dialogues: ["这次我自己来。", "我还没说完。", "我可以再试一次。", "不用替我决定。"],
+    emotions: ["下巴绷紧，眼神没有躲", "深吸一口气，把害怕压下去", "眼眶发热，但没有退"],
+    clues: ["桌上摊着被改过很多遍的计划", "旧球鞋的鞋底已经磨平", "墙上的日历圈着同一天"],
+    hooks: ["灯亮起，轮到他上场", "门被从里面推开", "计分牌翻到了新的一页"],
+  },
+  family: {
+    label: "亲情",
+    events: ["厨房里传来碗筷轻碰的声音", "门被留了一条缝", "手机上是家里打来的第三通电话", "旧相册从柜顶滑下来"],
+    dialogues: ["饭在锅里。", "先坐下吃完再说。", "我不是要管你。", "回来就好。"],
+    emotions: ["嘴上不说，手却把碗往对方那边推", "眼神避开，眼眶先红了", "肩膀慢慢松下来，叹了一口气"],
+    clues: ["桌上多摆了一副碗筷", "药盒被藏在抽屉最里面", "旧外套口袋里塞着一张车票"],
+    hooks: ["厨房的灯还亮着", "门缝里透出一点热气", "手机又响了，这次是家里"],
+  },
 };
 
 const COUNT_TO_INDICES: Record<number, number[]> = {
@@ -382,7 +548,7 @@ const BEAT_POOL: BeatTemplate[] = [
         ctx.variant,
       )}。`,
     motion: (ctx) =>
-      ctx.duration <= 3
+      ctx.duration <= 4
         ? `${ctx.character.name}从画面${ctx.screen.side}边缘走入，脚步放得很轻，最后在${ctx.prop}旁停住。`
         : `${ctx.character.name}先从画面${ctx.screen.side}边缘进入，脚步放得很轻，然后经过前景的${ctx.prop}，最后在画面${ctx.screen.side}侧停住，视线扫向画面${ctx.screen.eye}深处。`,
   },
@@ -398,7 +564,7 @@ const BEAT_POOL: BeatTemplate[] = [
         ctx.variant,
       )}。`,
     motion: (ctx) =>
-      ctx.duration <= 3
+      ctx.duration <= 4
         ? `${ctx.character.name}先${roleVerb(ctx.character.role)}，然后慢慢侧过身，目光落向画面${ctx.screen.eye}深处。`
         : `${ctx.character.name}先${roleVerb(ctx.character.role)}，然后慢慢侧过身，${
             ctx.first ? `视线越过前景的${ctx.prop}，` : ""
@@ -416,7 +582,7 @@ const BEAT_POOL: BeatTemplate[] = [
         ctx.variant,
       )}。`,
     motion: (ctx) =>
-      ctx.duration <= 3
+      ctx.duration <= 4
         ? `镜头压在${ctx.prop}上，${ctx.character.name}的手指先停了一瞬，然后轻轻按下去。`
         : `镜头压在${ctx.prop}上，${ctx.character.name}的手指先停了一瞬，然后顺着表面缓缓滑过，最后停在${pick(
             ["一道划痕上", "边缘的缺口上", "积水的反光上"],
@@ -435,7 +601,7 @@ const BEAT_POOL: BeatTemplate[] = [
         ctx.companion ? `${ctx.companion.name}也竖起了耳朵` : "眼睛已经睁大"
       }。`,
     motion: (ctx) =>
-      ctx.duration <= 3
+      ctx.duration <= 4
         ? `就在此刻，${ctx.event}；${ctx.character.name}先僵了一下，然后猛地抬头，视线定在画面${ctx.screen.eye}深处${
             ctx.companion ? `，${ctx.companion.name}也竖起耳朵` : ""
           }。`
@@ -452,7 +618,7 @@ const BEAT_POOL: BeatTemplate[] = [
     pose: (ctx) =>
       `${ctx.character.name}${pick(["呼吸停住的瞬间，眼神还没落定", "瞳孔刚缩起来的瞬间", "手指刚收紧的瞬间"], ctx.variant)}。`,
     motion: (ctx) =>
-      ctx.duration <= 3
+      ctx.duration <= 4
         ? `${ctx.character.name}先是呼吸一停，然后眼神从迟疑变成警觉，最后慢慢吐出一口气。`
         : `${ctx.character.name}先是呼吸一停，然后眼神从迟疑变成警觉，视线在画面里扫了一圈，最后重新落回${ctx.prop}上。`,
   },
@@ -466,7 +632,7 @@ const BEAT_POOL: BeatTemplate[] = [
     pose: (ctx) =>
       `${ctx.companion?.name ?? "一个身影"}停在离${ctx.character.name}几步远的地方，两方身影在地面上叠出一层影子。`,
     motion: (ctx) =>
-      ctx.duration <= 3
+      ctx.duration <= 4
         ? `${ctx.companion?.name ?? "一个身影"}先从画面${ctx.screen.eye}侧走近一步，然后停住；${ctx.character.name}没有后退。`
         : `${ctx.companion?.name ?? "一个身影"}先从画面${ctx.screen.eye}深处走近，然后在几步外停住；${ctx.character.name}没有后退，双方僵持了一瞬。`,
   },
@@ -478,7 +644,7 @@ const BEAT_POOL: BeatTemplate[] = [
     transition: "闪白",
     pose: (ctx) => `${ctx.clue}的瞬间，${ctx.character.name}的神情停在半变未变的当口。`,
     motion: (ctx) =>
-      ctx.duration <= 3
+      ctx.duration <= 4
         ? `${ctx.clue}，${ctx.character.name}的神情先是僵住，然后变了。`
         : `${ctx.clue}，${ctx.character.name}的神情先是僵住，然后一点一点变了，最后眼神里多出某种决心。`,
   },
@@ -492,7 +658,7 @@ const BEAT_POOL: BeatTemplate[] = [
     pose: (ctx) =>
       `${ctx.character.name}身体绷紧，蓄势待发，定格在${climaxVerb(ctx.character.role)}的起始姿势。`,
     motion: (ctx) =>
-      ctx.duration <= 3
+      ctx.duration <= 4
         ? `${ctx.character.name}${climaxVerb(ctx.character.role)}，一气呵成。`
         : `${ctx.character.name}先${climaxVerb(ctx.character.role)}，然后顺势向前，把动作做满，最后稳稳收住。`,
   },
@@ -504,7 +670,7 @@ const BEAT_POOL: BeatTemplate[] = [
     transition: "叠化",
     pose: (ctx) => `${ctx.character.name}停在原地，${ctx.emotion}。`,
     motion: (ctx) =>
-      ctx.duration <= 3
+      ctx.duration <= 4
         ? `${ctx.character.name}停在原地，${ctx.emotion}，然后慢慢抬起头。`
         : `${ctx.character.name}停在原地，${ctx.emotion}，然后慢慢抬起头，最后朝画面${ctx.screen.eye}侧看了一眼，没有回头。`,
   },
@@ -517,7 +683,7 @@ const BEAT_POOL: BeatTemplate[] = [
     pose: (ctx) =>
       `${ctx.character.name}退到画面${ctx.screen.eye}侧很远的位置，只剩一个小小的轮廓，四周环境保持原样。`,
     motion: (ctx) =>
-      ctx.duration <= 3
+      ctx.duration <= 4
         ? `画面拉远，${ctx.character.name}退成画面深处的一个小轮廓，${ctx.hook}。`
         : `画面先缓缓拉远，${ctx.character.name}退成画面深处的一个小轮廓，片刻之后，${ctx.hook}。`,
   },
@@ -529,7 +695,7 @@ const BEAT_POOL: BeatTemplate[] = [
     transition: "硬切",
     pose: (ctx) => `${ctx.prop}的细节占满画面，${ctx.character.name}的视线刚扫过来。`,
     motion: (ctx) =>
-      ctx.duration <= 3
+      ctx.duration <= 4
         ? `${ctx.prop}的细节一闪而过，${ctx.character.name}的视线追了过去。`
         : `${ctx.prop}的细节先一闪而过，${ctx.character.name}的视线追了过去，然后停在${pick(
             ["上面的划痕", "那道反光", "边缘的缺口"],
@@ -544,17 +710,53 @@ const BEAT_POOL: BeatTemplate[] = [
     transition: "淡出",
     pose: (ctx) => `${ctx.character.name}低头看着${ctx.prop}，动作停在半途。`,
     motion: (ctx) =>
-      ctx.duration <= 3
+      ctx.duration <= 4
         ? `${ctx.character.name}先低头看了一眼${ctx.prop}，然后做出了决定。`
         : `${ctx.character.name}先低头看了一眼${ctx.prop}，然后把它放回原处，最后朝画面${ctx.screen.eye}侧转身离开，没有再回头。`,
   },
 ];
 
+const BEAT_EMOTION: Record<string, string> = {
+  建立: "沉静",
+  引入: "专注",
+  细节: "警觉",
+  触发: "一惊",
+  反应: "迟疑",
+  靠近: "紧张",
+  转折: "警觉",
+  高潮: "决断",
+  落点: "松弛",
+  钩子: "不安",
+  插入: "疑惑",
+  余波: "释然",
+};
+
 function stylePreset(key: StyleKey) {
   return STYLE_OPTIONS.find((item) => item.key === key) ?? STYLE_OPTIONS[0];
 }
 
+export function customStyleOf(input: StoryInput): string {
+  return input.customStyle?.trim().slice(0, 80) ?? "";
+}
+
+export function customMoodOf(input: StoryInput): string {
+  return input.customMood?.trim().slice(0, 40) ?? "";
+}
+
+function styleLabelOf(input: StoryInput): string {
+  if (input.styleCustomized && customStyleOf(input)) return customStyleOf(input);
+  return stylePreset(input.style).label;
+}
+
+function styleAnchorOf(input: StoryInput): string {
+  if (input.styleCustomized && customStyleOf(input)) return customStyleOf(input);
+  return stylePreset(input.style).visual;
+}
+
 function styleLockOf(input: StoryInput): string {
+  if (input.styleCustomized && customStyleOf(input)) {
+    return `${customStyleOf(input)}；构图完整，细节清晰，画风统一`;
+  }
   const style = stylePreset(input.style);
   return `${style.visual}；${style.quality}`;
 }
@@ -567,8 +769,46 @@ function platformPreset(key: PlatformKey) {
   return PLATFORM_OPTIONS.find((item) => item.key === key) ?? PLATFORM_OPTIONS[0];
 }
 
+function imageModelPreset(key: ImageModelKey) {
+  return IMAGE_MODEL_OPTIONS.find((item) => item.key === key) ?? IMAGE_MODEL_OPTIONS[0];
+}
+
+function referenceVideoPreset(key: ReferenceVideoKey) {
+  return REFERENCE_VIDEO_OPTIONS.find((item) => item.key === key) ?? REFERENCE_VIDEO_OPTIONS[0];
+}
+
+function videoEntryOf(input: StoryInput): VideoEntry {
+  return input.referenceVideo === "none" ? "firstLast" : "omni";
+}
+
+function boardMeta(input: StoryInput) {
+  const model = imageModelPreset(input.imageModel);
+  const refVideo = referenceVideoPreset(input.referenceVideo);
+  const entry = videoEntryOf(input);
+  return {
+    imageModel: input.imageModel,
+    imageModelLabel: model.label,
+    imageModelNote: model.note,
+    videoEntry: entry,
+    videoEntryLabel: entry === "omni" ? "全能参考" : "首尾帧",
+    referenceVideo: input.referenceVideo,
+    referenceVideoLabel: refVideo.label,
+    referenceVideoFileName: input.referenceVideoFileName?.trim() ?? "",
+    referenceVideoFileMeta: input.referenceVideoFileMeta?.trim() ?? "",
+    oneTake: Boolean(input.oneTake),
+    narration: input.narration?.trim() ?? "",
+    voiceNote: input.voiceNote?.trim() ?? "",
+    exclude: input.exclude?.trim() ?? "",
+  };
+}
+
 function moodLabel(key: MoodKey) {
   return MOOD_OPTIONS.find((item) => item.key === key)?.label ?? "悬疑";
+}
+
+function moodLabelOf(input: StoryInput): string {
+  if (input.moodCustomized && customMoodOf(input)) return customMoodOf(input);
+  return moodLabel(input.mood);
 }
 
 function pick<T>(items: readonly T[], seed: number): T {
@@ -745,6 +985,11 @@ const MOOD_QUALIFIER: Record<MoodKey, string> = {
   healing: "动作轻缓自然",
   comedy: "动作夸张但不失控",
   daily: "动作自然松弛",
+  romance: "动作克制而靠近",
+  thriller: "动作僵住又急着后退",
+  scifi: "动作精确，带有确认感",
+  growth: "动作从犹豫变得坚定",
+  family: "动作放缓，带着试探",
 };
 
 const DIALOGUE_TONE: Record<MoodKey, string> = {
@@ -753,6 +998,11 @@ const DIALOGUE_TONE: Record<MoodKey, string> = {
   healing: "声音很轻",
   comedy: "语气夸张",
   daily: "语气平常",
+  romance: "声音放轻，尾音发软",
+  thriller: "压着气声，几乎听不见",
+  scifi: "语气冷静，用词精确",
+  growth: "声音从发紧到稳住",
+  family: "语气平常，尾音放软",
 };
 
 const SCENE_SFX: Record<string, string> = {
@@ -830,6 +1080,31 @@ const PHOTO_LIGHT: Record<MoodKey, readonly string[]> = {
     "主光是自然散射光，软质，从人物侧面漫过来，明暗过渡自然",
     "暖色主光与冷色环境光各占一边，色温对比温和",
   ],
+  romance: [
+    "主光是暖色柔光，从人物侧前方包围过来，肤色通透，阴影边缘柔化",
+    "逆光给发丝和肩线勾出一圈暖边，正面用柔和反光补亮",
+    "窗光从侧面漫进来，人物之间留出一层薄薄的空气光",
+  ],
+  thriller: [
+    "主光硬而偏冷，从人物侧后方切过来，半张脸沉进死黑",
+    "一束窄光从门缝斜切进画面，人物只露出眼睛和手指",
+    "底部冷光向上打，面部阴影倒置，背景几乎全黑",
+  ],
+  scifi: [
+    "冷白轮廓光勾出人物边缘，面部靠屏幕冷光补亮",
+    "主光来自上方设备指示灯，硬质冷光在金属表面拉出高光",
+    "侧逆光穿过雾化介质，人物边缘出现一圈冷蓝色光晕",
+  ],
+  growth: [
+    "清晨侧光从人物前方低角度照进来，明暗过渡克制",
+    "主光柔和但有方向，从人物侧后方推向前方，轮廓逐渐清楚",
+    "窗外自然光与室内暖光交替，人物一半在阴影里，一半已经亮起来",
+  ],
+  family: [
+    "暖色窗光从侧面铺进来，人物肤色偏暖，阴影很浅",
+    "室内顶灯与餐桌暖光叠加，光线均匀，边缘略柔",
+    "门缝透进来的走廊光勾出人物轮廓，正面靠室内暖光补亮",
+  ],
 };
 
 interface FilmLook {
@@ -880,7 +1155,18 @@ interface PhotoChain {
   imperfection: string;
 }
 
-const LIGHT_INDEX: Record<MoodKey, number> = { suspense: 1, action: 0, healing: 0, comedy: 0, daily: 0 };
+const LIGHT_INDEX: Record<MoodKey, number> = {
+  suspense: 1,
+  action: 0,
+  healing: 0,
+  comedy: 0,
+  daily: 0,
+  romance: 0,
+  thriller: 1,
+  scifi: 0,
+  growth: 0,
+  family: 0,
+};
 
 const FILL_SIZES: readonly string[] = ["中近景", "近景", "特写"];
 
@@ -923,6 +1209,11 @@ function flowTarget(character: CharacterCard): string {
 }
 
 function cameraPhysics(camera: string, eye: string): string {
+  if (camera.includes("推拉")) return "镜头推拉摇移，机位与焦距同时变化，主体始终留在画面中心";
+  if (camera.includes("希区柯克")) return "机位向前推进的同时焦距拉远，背景被压缩，主体大小基本不变";
+  if (camera.includes("鱼眼")) return "广角鱼眼镜头贴近主体，画面边缘明显畸变，中心保持清晰";
+  if (camera.includes("机械臂")) return "机械臂围绕人物多角度跟随，路径连贯，一口气完成";
+  if (camera.includes("升降")) return "机位垂直升降，从低处升到高处，主体始终在画面中心";
   if (camera.includes("推近")) return "机位在人物前方平视，距离由远到近，缓慢向前推进";
   if (camera.includes("拉远")) return "机位在人物前方平视，距离由近到远，缓慢向后撤退";
   if (camera.includes("横移")) return "机位与人物视线垂直，沿画面水平方向横移";
@@ -956,6 +1247,83 @@ function refStance(character: CharacterCard): string {
     : "全身站姿，正面朝向镜头，双臂自然下垂";
 }
 
+function imageAssetsFor(shotId: number, space: SpaceMode, sceneName: string): string[] {
+  if (shotId === 1) {
+    return ["@图片1=角色全身定妆照", "@图片2=角色面部特写", "@图片3=场景基准图"];
+  }
+  if (space === "newScene") {
+    return ["@图片1=角色全身定妆照", "@图片2=角色面部特写", `@图片3=新场景基准图（${sceneName}）`];
+  }
+  if (space === "reveal") {
+    return ["@图片1=上一镜最后一帧", "@图片2=场景基准图", "@图片3=角色全身定妆照（身份重锚，可选）"];
+  }
+  return ["@图片1=上一镜最后一帧", "@图片2=角色全身定妆照（身份重锚，可选）"];
+}
+
+function videoAssetsFor(input: StoryInput): string[] {
+  const assets = ["@图片1=首帧图"];
+  if (input.referenceVideo !== "none") {
+    assets.push(`@视频1=参考视频（${referenceVideoPreset(input.referenceVideo).label}）`);
+  }
+  return assets;
+}
+
+function splitActionClauses(action: string): string[] {
+  const parts = action
+    .split(/[，,。]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const merged: string[] = [];
+  for (const part of parts) {
+    const last = merged[merged.length - 1];
+    if (last && last.length <= 4) {
+      merged[merged.length - 1] = `${last}，${part}`;
+    } else {
+      merged.push(part);
+    }
+  }
+  return merged;
+}
+
+function buildTimeline(action: string, pose: string, emotion: string, duration: number): string {
+  if (duration < 5) return "";
+  const spans: readonly (readonly [number, number])[] =
+    duration > 15
+      ? (() => {
+          const count = Math.min(5, Math.max(3, Math.ceil(duration / 6)));
+          const step = duration / count;
+          return Array.from({ length: count }, (_, index) => {
+            const start = Math.round(index * step);
+            const end = index === count - 1 ? duration : Math.round((index + 1) * step);
+            return [start, end] as const;
+          });
+        })()
+      : duration >= 15
+        ? [[0, 5], [5, 10], [10, 15]]
+        : duration >= 10
+          ? [[0, 3], [3, 7], [7, 10]]
+          : duration >= 8
+            ? [[0, 2], [2, 5], [5, 8]]
+            : duration >= 6
+              ? [[0, 2], [2, 4], [4, 6]]
+              : [[0, 2], [2, 5]];
+  const clauses = splitActionClauses(action);
+  if (!clauses.length) clauses.push(pose);
+  return spans
+    .map(([start, end], index) => {
+      if (index === 0) {
+        return `${start}-${end}秒：${clauses[0]}。`;
+      }
+      if (index === spans.length - 1) {
+        const tail = clauses.length > index ? clauses.slice(index).join("，") : "动作收住";
+        return `${start}-${end}秒：${tail}；情绪：${emotion}。`;
+      }
+      const middle = clauses[index] ?? "动作继续推进";
+      return `${start}-${end}秒：${middle}。`;
+    })
+    .join("\n");
+}
+
 function buildCharacterRefs(characters: CharacterCard[], input: StoryInput): CharacterRef[] {
   const lock = styleLockOf(input);
   return characters.map((char) => ({
@@ -969,7 +1337,7 @@ function buildCharacterRefs(characters: CharacterCard[], input: StoryInput): Cha
 }
 
 function buildSceneRef(scene: SceneCard, input: StoryInput): string {
-  return `${frameOf(input.aspect)}画幅，空镜，画面中没有人，${scene.name}，${scene.time}，${scene.light}；${scene.layout}。${styleLockOf(input)}。`;
+  return `${frameOf(input.aspect)} 画幅，空镜，画面中没有人，${scene.name}，${scene.time}，${scene.light}；${scene.layout}。${styleLockOf(input)}。`;
 }
 
 function buildFirstFrame(
@@ -982,6 +1350,7 @@ function buildFirstFrame(
 ) {
   const lock = styleLockOf(input);
   const frame = frameOf(input.aspect);
+  const assets = shot.assetList.join("；");
   if (shot.id === 1 || space === "newScene") {
     const photoText = photo
       ? [
@@ -989,14 +1358,11 @@ function buildFirstFrame(
           `胶片与冲扫：${photo.film}；瑕疵细节：${photo.imperfection}。`,
         ]
       : [];
-    const refs =
-      shot.id === 1
-        ? "先上传角色全身定妆照、角色面部特写和场景基准图"
-        : "先上传角色全身定妆照、角色面部特写和新场景基准图";
     return [
-      `${frame}画幅，${lock}。`,
-      `【参考图】${refs}；人物五官、发型、服装与场景陈设以参考图为准。`,
-      `【人物】${character.anchor.startsWith(character.name) ? character.anchor : `${character.name}，${character.anchor}`}。`,
+      `${frame} 画幅，${lock}。`,
+      `【素材】${assets}。`,
+      "【参考图】以@图片1锁全身，@图片2锁五官，@图片3锁场景；人物与场景陈设以参考图为准。",
+      `【人物】${character.name}，${character.trait}；外观与@图片1一致，面部与@图片2一致。`,
       `【场景】${scene.name}，${scene.time}，${scene.light}；${scene.layout}。`,
       `【本镜】${shot.size}，${shot.composition}；${shot.pose}`,
       ...photoText,
@@ -1005,10 +1371,11 @@ function buildFirstFrame(
   const photoText = photo ? `【镜头】${photo.position}，${photo.lens}；${photo.aperture}，${photo.shutter}。` : "";
   const refs =
     space === "reveal"
-      ? "上传上一镜视频的最后一帧截图和场景基准图；人物、服装与光线以末帧为准，画面外区域以场景基准图为准，固定陈设的位置与朝向保持不变，只改机位与景别。"
-      : "上传上一镜视频的最后一帧截图；人物、服装、光线与场景全部沿用，只改机位与景别。";
+      ? "以@图片1为上一镜最后一帧，@图片2为场景基准；固定陈设的位置与朝向保持不变，画面外区域按@图片2补全，只改机位与景别。若出现身份漂移，追加@图片3角色全身重锚。"
+      : "以@图片1为上一镜最后一帧；人物、服装、光线与场景全部沿用，只改机位与景别。若出现身份漂移，追加@图片2角色全身重锚。";
   return [
-    `${frame}画幅，${lock}。`,
+    `${frame} 画幅，${lock}。`,
+    `【素材】${assets}。`,
     `【参考图】${refs}`,
     `【本镜】${shot.size}，${shot.composition}；${shot.pose}`,
     photoText,
@@ -1027,9 +1394,13 @@ function buildVideoPrompt(
   physicsNote?: string,
 ) {
   const lock = styleLockOf(input);
-  const qualifier = MOOD_QUALIFIER[input.mood];
+  const customMood = input.moodCustomized ? customMoodOf(input) : "";
+  const qualifier = customMood ? `表演围绕“${customMood}”展开` : MOOD_QUALIFIER[input.mood];
+  const dialogueTone = customMood ? `用贴合“${customMood}”的语气` : DIALOGUE_TONE[input.mood];
   const action = shot.action.replace(/[。！？!?]+$/, "");
   const mustHave = input.mustHave?.trim();
+  const exclude = input.exclude?.trim();
+  const refVideo = referenceVideoPreset(input.referenceVideo);
   const side =
     shot.composition.match(/中景偏(左|右)|主体.{0,4}(左|右)侧|主体位于画面(左|右)/)?.slice(1).find(Boolean) ??
     SCREEN.side;
@@ -1038,42 +1409,96 @@ function buildVideoPrompt(
   const subject = `${character.name}位于画面${side}侧，身体朝向画面${facing}侧${
     shot.companionVisible && companion ? `，${companion.name}在画面${side === "左" ? "右" : "左"}侧` : ""
   }`;
-  const camera = `${shot.camera}（${shot.pace}）；${cameraPhysics(shot.camera, SCREEN.eye)}；景别 ${shot.size}；时长 ${shot.duration} 秒`;
+  const camera = `${input.oneTake ? "一镜到底，全程不切镜头；" : ""}${shot.camera}；${cameraPhysics(
+    shot.camera,
+    SCREEN.eye,
+  )}`;
   const tech = photo ? `；焦段 ${photo.lens}；光圈 ${photo.aperture}；快门 ${photo.shutter}；ISO ${photo.iso}` : "";
   const motion = physicsNote ?? motionPhysics(character, scene);
+  const performance = `${character.name}：${character.trait}；本镜情绪：${shot.emotion}${
+    shot.companionVisible && companion ? `；${companion.name}：${companion.trait}` : ""
+  }`;
+  const sfx = sfxFor(scene).replace(/[<>]/g, "");
+  const dialogue =
+    shot.dialogue !== "—"
+      ? `${character.name}${dialogueTone}说：“${shot.dialogue.replace(/[。！？!?]+$/, "")}”`
+      : "";
+  const narration = input.narration?.trim()
+    ? `旁白${input.voiceNote?.trim() ? `（${input.voiceNote.trim()}）` : ""}：“${input.narration
+        .trim()
+        .replace(/[。！？!?]+$/, "")}”`
+    : "";
+  const sound =
+    [
+      sfx ? `环境音：${sfx}` : "",
+      dialogue,
+      narration,
+    ]
+      .filter(Boolean)
+      .join("；") || "保持环境原声，口型与动作同步";
+  const overall = `整体保持${styleLabelOf(input)}质感；${scene.time}光线：${scene.light}；节奏：${shot.pace}；镜头切换：${
+    input.oneTake ? "一镜到底，不切" : shot.transition
+  }；配乐：后期统一添加`;
+  const referenceLine =
+    input.referenceVideo !== "none"
+      ? `【参考视频】${refVideo.prompt}；@视频1 只提供参考，不复制画面内容。`
+      : "";
 
   if (input.platform === "kling") {
     return [
+      `素材：${shot.videoAssetList.join("；")}。`,
       `主体：${character.name}（外观与首帧一致）；${subject}。`,
       `动作：${action}，${qualifier}。`,
-      `运镜：${shot.camera}（${shot.pace}），${cameraPhysics(shot.camera, SCREEN.eye)}。`,
+      shot.timeline ? `时间轴：\n${shot.timeline}` : "",
+      `表演：${performance}。`,
+      `运镜：${camera}。`,
       `动态：${motion}。`,
       `景别：${shot.size}${tech}；时长：${shot.duration}s。`,
+      input.referenceVideo !== "none" ? `参考视频：${refVideo.prompt}；@视频1 只提供参考，不复制画面内容。` : "",
+      `声音：${sound}。`,
+      `整体：${overall}。`,
       `光线：与首帧一致。${mustHave ? `必须出现：${mustHave}。` : ""}`,
-    ].join("\n");
+      exclude ? `排除：${exclude}。` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
   }
   if (input.platform === "generic") {
     return [
+      `Assets: ${shot.videoAssetList.join("; ")}.`,
       `Subject: ${character.name} (matching the first frame), ${subject}.`,
       `Action: ${action}, ${qualifier}.`,
-      `Camera: ${shot.camera} (${shot.pace}); ${cameraPhysics(shot.camera, SCREEN.eye)}.`,
+      shot.timeline ? `Timeline:\n${shot.timeline}` : "",
+      `Performance: ${performance}.`,
+      `Camera: ${camera}.`,
       `Motion: ${motion}.`,
       `Shot: ${shot.size}${photo ? `; Lens: ${photo.lens}; Aperture: ${photo.aperture}; Shutter: ${photo.shutter}; ISO: ${photo.iso}` : ""}; Duration: ${shot.duration}s.`,
+      input.referenceVideo !== "none"
+        ? `Reference video: ${refVideo.prompt}; @视频1 is reference only, do not copy its content.`
+        : "",
+      `Sound: ${sound}.`,
+      `Overall: ${overall}.`,
       `Lighting: match the first frame.${mustHave ? ` Must include: ${mustHave}.` : ""}`,
-    ].join("\n");
+      exclude ? `Exclude: ${exclude}.` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
   }
 
-  const sfx = sfxFor(scene);
-  const dialogue =
-    shot.dialogue !== "—" ? `，${character.name}${DIALOGUE_TONE[input.mood]}说{${shot.dialogue}}` : "";
   return [
+    `【素材】${shot.videoAssetList.join("；")}。`,
     `【主体】${subject}，外观与首帧一致。`,
     `【动作】${action}，${qualifier}。`,
-    `【运镜】${camera}。`,
+    shot.timeline ? `【时间轴】\n${shot.timeline}` : "",
+    `【表演】${performance}。`,
+    `【运镜】${camera}；景别 ${shot.size}；时长 ${shot.duration} 秒。`,
     `【动态】${motion}。`,
-    `【声音】${[sfx, dialogue.replace(/^，/, "")].filter(Boolean).join("；") || "保持环境原声，口型与动作同步"}。`,
+    referenceLine,
+    `【声音】${sound}。`,
+    `【整体】${overall}。`,
     `【风格】${lock}${photo ? `；${photo.film}；${photo.imperfection}` : ""}。`,
     mustHave ? `【必须出现】${mustHave}。` : "",
+    exclude ? `【排除】${exclude}。` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -1127,6 +1552,7 @@ export function buildStoryboard(input: StoryInput, variation = 0): Storyboard {
         );
   const director = buildDirectorPlan({
     mood: input.mood,
+    customMood: input.moodCustomized ? customMoodOf(input) : undefined,
     ending: input.ending,
     lead,
     companion,
@@ -1169,6 +1595,10 @@ export function buildStoryboard(input: StoryInput, variation = 0): Storyboard {
     };
     const action = beat.motion(ctx);
     const pose = beat.pose(ctx);
+    const emotion = BEAT_EMOTION[beat.label] ?? ctx.emotion;
+    const timeline = buildTimeline(action, pose, emotion, input.shotDuration);
+    const assetList = imageAssetsFor(index + 1, space, shotScene.name);
+    const videoAssetList = videoAssetsFor(input);
     const base: Omit<Shot, "firstFrame" | "videoPrompt" | "anchorOk"> = {
       id: index + 1,
       beat: beat.label,
@@ -1184,6 +1614,10 @@ export function buildStoryboard(input: StoryInput, variation = 0): Storyboard {
       narrative: direction.narrative,
       pace: direction.pace,
       intensity: direction.intensity,
+      emotion,
+      timeline,
+      assetList,
+      videoAssetList,
       space,
       sceneIndex,
       sceneName: shotScene.name,
@@ -1195,7 +1629,7 @@ export function buildStoryboard(input: StoryInput, variation = 0): Storyboard {
     const withTech = { ...base, tech };
     const firstFrame = buildFirstFrame(input, withTech, lead, shotScene, photo, space);
     const videoPrompt = buildVideoPrompt(input, withTech, lead, shotScene, photo, companion);
-    const styleOk = firstFrame.includes(stylePreset(input.style).visual);
+    const styleOk = firstFrame.includes(styleAnchorOf(input));
     const identityOk = firstFrame.includes(lead.name) || action.includes(lead.name);
     const continuityOk =
       firstOfScene || space === "newScene"
@@ -1210,14 +1644,15 @@ export function buildStoryboard(input: StoryInput, variation = 0): Storyboard {
   });
 
   return {
-    title: `${scenes.map((item) => item.name).join(" → ")} · ${moodLabel(input.mood)}分镜`,
+    title: `${scenes.map((item) => item.name).join(" → ")} · ${moodLabelOf(input)}分镜`,
     logline: story,
     style: input.style,
-    styleLabel: stylePreset(input.style).label,
+    styleLabel: styleLabelOf(input),
     aspect: input.aspect,
     platform: input.platform,
     platformLabel: platformPreset(input.platform).label,
     mood: input.mood,
+    ...boardMeta(input),
     totalDuration: shots.reduce((sum, shot) => sum + shot.duration, 0),
     mustHave: input.mustHave?.trim() ?? "",
     characters,
@@ -1287,6 +1722,7 @@ export function buildStoryboardFromAnalysis(input: StoryInput, analysis: ScriptA
 
   const director = buildDirectorPlan({
     mood: input.mood,
+    customMood: input.moodCustomized ? customMoodOf(input) : undefined,
     ending: input.ending,
     lead,
     companion,
@@ -1324,6 +1760,11 @@ export function buildStoryboardFromAnalysis(input: StoryInput, analysis: ScriptA
     const space = spaceModeOf(index, item, previous, index > 0 && firstOfScene);
     const action = item.action;
     const pose = item.pose;
+    const primary = item.primary;
+    const emotion = item.emotion?.trim() || primary.trait || "情绪克制";
+    const timeline = buildTimeline(action, pose, emotion, input.shotDuration);
+    const assetList = imageAssetsFor(index + 1, space, shotScene.name);
+    const videoAssetList = videoAssetsFor(input);
     const base: Omit<Shot, "firstFrame" | "videoPrompt" | "anchorOk"> = {
       id: index + 1,
       beat: item.beat,
@@ -1339,6 +1780,10 @@ export function buildStoryboardFromAnalysis(input: StoryInput, analysis: ScriptA
       narrative: direction.narrative,
       pace: direction.pace,
       intensity: direction.intensity,
+      emotion,
+      timeline,
+      assetList,
+      videoAssetList,
       space,
       sceneIndex: item.sceneIndex,
       sceneName: shotScene.name,
@@ -1348,7 +1793,6 @@ export function buildStoryboardFromAnalysis(input: StoryInput, analysis: ScriptA
       ? { position: photo.position, lens: photo.lens, aperture: photo.aperture, shutter: photo.shutter, iso: photo.iso }
       : undefined;
     const withTech = { ...base, tech };
-    const primary = item.primary;
     const firstFrame = buildFirstFrame(input, withTech, primary, shotScene, photo, space);
     const videoPrompt = buildVideoPrompt(
       input,
@@ -1359,7 +1803,7 @@ export function buildStoryboardFromAnalysis(input: StoryInput, analysis: ScriptA
       item.secondary,
       item.physicsNote,
     );
-    const styleOk = firstFrame.includes(stylePreset(input.style).visual);
+    const styleOk = firstFrame.includes(styleAnchorOf(input));
     const identityOk =
       firstFrame.includes(primary.name) || action.includes(primary.name) || videoPrompt.includes(primary.name);
     const continuityOk =
@@ -1376,14 +1820,15 @@ export function buildStoryboardFromAnalysis(input: StoryInput, analysis: ScriptA
 
   const baseTitle = analysis.title.replace(/\s*分镜$/, "").trim() || "自制剧本";
   return {
-    title: `${baseTitle} · ${moodLabel(input.mood)}分镜`,
+    title: `${baseTitle} · ${moodLabelOf(input)}分镜`,
     logline: analysis.logline || input.story.trim(),
     style: input.style,
-    styleLabel: stylePreset(input.style).label,
+    styleLabel: styleLabelOf(input),
     aspect: input.aspect,
     platform: input.platform,
     platformLabel: platformPreset(input.platform).label,
     mood: input.mood,
+    ...boardMeta(input),
     totalDuration: shots.reduce((sum, shot) => sum + shot.duration, 0),
     mustHave: input.mustHave?.trim() ?? "",
     characters,
@@ -1422,8 +1867,22 @@ export function exportMarkdown(board: Storyboard): string {
     `> ${board.logline}`,
     "",
     `画风：${board.styleLabel} ｜ 画幅：${board.aspect} ｜ 平台：${board.platformLabel} ｜ 总时长：${board.totalDuration} 秒`,
+    `图片模型：${board.imageModelLabel}（${board.imageModelNote}） ｜ 视频入口：${board.videoEntryLabel} ｜ 参考视频：${board.referenceVideoLabel}`,
+    ...(board.referenceVideoFileName
+      ? [
+          `参考视频文件：${board.referenceVideoFileName}${board.referenceVideoFileMeta ? `（${board.referenceVideoFileMeta}）` : ""}；需在即梦「全能参考」上传为 @视频1。`,
+        ]
+      : []),
+    ...(board.oneTake ? ["一镜到底：是"] : []),
+    ...(board.narration
+      ? [`旁白：${board.narration}${board.voiceNote ? `（${board.voiceNote}）` : ""}`]
+      : []),
+    ...(board.exclude ? [`排除：${board.exclude}`] : []),
     "",
     `风格锁：${board.reference.styleLock}`,
+    ...(realistic
+      ? ["", "> 注意：Seedance 2.0 当前不支持上传含写实人脸的素材。写实风格建议不上传面部特写，只上传场景、服装或背影；也可改用国漫或 3D 写实。"]
+      : []),
     ...(board.mustHave ? ["", `必须保留：${board.mustHave}`] : []),
     "",
     "## 角色卡",
@@ -1436,7 +1895,9 @@ export function exportMarkdown(board: Storyboard): string {
     "",
     "## 参考图提示词",
     "",
-    "先各生成一张参考图（角色两张分开生成，不要拼图）。第 1 镜三张一起上传；同场景的后续镜头只截上一镜视频最后一帧；标注“空间补全”的镜头额外带上场景基准图；标注“换场”的镜头改用新场景基准图重新起镜。",
+    `图片模型：${board.imageModelLabel}。${board.imageModelNote}。角色全身与面部可分开生成；如模型支持组图生成，可一次出多张独立图；不要九宫格、不要三视图、不要带场景。`,
+    "",
+    `视频入口：${board.videoEntryLabel}${board.referenceVideo !== "none" ? `；参考视频：${board.referenceVideoLabel}，提示词中保留 @视频1` : ""}。第 1 镜按素材清单上传 @图片1/@图片2/@图片3；同场景的后续镜头截上一镜最后一帧；标注“空间补全”的镜头额外带上场景基准图；标注“换场”的镜头改用新场景基准图重新起镜；身份漂移时追加角色全身图重锚。`,
     "",
     ...board.reference.characters.flatMap((char) => [
       `### ${char.name}`,
@@ -1512,10 +1973,11 @@ export function exportMarkdown(board: Storyboard): string {
   }
   lines.push("## 镜头提示词", "");
   const frameLabel = (shot: Shot) => {
-    if (shot.id === 1) return "**首帧图提示词**";
-    if (shot.space === "newScene") return `**换场首帧提示词（${shot.sceneName}，上传新场景基准图）**`;
-    if (shot.space === "reveal") return "**接续首帧提示词（末帧 + 场景基准图）**";
-    return "**接续首帧提示词（用上一镜末帧作参考图）**";
+    if (shot.id === 1) return "**首帧图提示词（按素材清单上传 @图片1/@图片2/@图片3）**";
+    if (shot.space === "newScene")
+      return `**换场首帧提示词（${shot.sceneName}，@图片3 用新场景基准图）**`;
+    if (shot.space === "reveal") return "**接续首帧提示词（@图片1 上一镜最后一帧 + @图片2 场景基准图）**";
+    return "**接续首帧提示词（@图片1 上一镜最后一帧）**";
   };
   for (const shot of board.shots) {
     lines.push(
@@ -1523,7 +1985,11 @@ export function exportMarkdown(board: Storyboard): string {
       "",
       frameLabel(shot),
       "",
+      `**首帧素材**：${shot.assetList.join("；")}`,
+      "",
       shot.firstFrame,
+      "",
+      `**视频素材**：${shot.videoAssetList.join("；")} ｜ 入口：${board.videoEntryLabel}`,
       "",
       "**图生视频提示词**",
       "",

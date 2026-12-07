@@ -15,9 +15,24 @@ export const BEAT_LABELS = [
 
 export const SIZE_OPTIONS = ["特写", "近景", "中近景", "中景", "全景", "大全景"] as const;
 
-export const CAMERA_OPTIONS = ["固定", "缓慢推近", "拉远", "横移", "跟拍", "环绕", "仰拍", "摇镜", "手持"] as const;
+export const CAMERA_OPTIONS = [
+  "固定",
+  "缓慢推近",
+  "拉远",
+  "横移",
+  "跟拍",
+  "环绕",
+  "仰拍",
+  "摇镜",
+  "手持",
+  "升降",
+  "机械臂",
+  "鱼眼",
+  "希区柯克变焦",
+  "推拉摇移",
+] as const;
 
-export const TRANSITION_OPTIONS = ["切", "叠化", "黑场", "匹配剪辑", "甩镜"] as const;
+export const TRANSITION_OPTIONS = ["切", "叠化", "黑场", "匹配剪辑", "甩镜", "无缝转场"] as const;
 
 export interface AnalysisCharacter {
   name: string;
@@ -44,6 +59,7 @@ export interface AnalysisShot {
   action: string;
   pose: string;
   dialogue: string;
+  emotion: string;
   composition: string;
   transition: string;
   characters: string[];
@@ -82,6 +98,11 @@ function normalizeSize(value: unknown): string {
 
 function normalizeCamera(value: unknown): string {
   const camera = asText(value, 24);
+  if (camera.includes("推拉")) return "推拉摇移";
+  if (camera.includes("希区柯克")) return "希区柯克变焦";
+  if (camera.includes("鱼眼")) return "鱼眼";
+  if (camera.includes("机械臂")) return "机械臂";
+  if (camera.includes("升降")) return "升降";
   if (camera.includes("环绕")) return "环绕";
   if (camera.includes("跟")) return "跟拍";
   if (camera.includes("横移")) return "横移";
@@ -92,6 +113,21 @@ function normalizeCamera(value: unknown): string {
   if (camera.includes("手持")) return "手持";
   return "固定";
 }
+
+const BEAT_EMOTION: Record<string, string> = {
+  建立: "沉静",
+  引入: "专注",
+  细节: "警觉",
+  触发: "一惊",
+  反应: "迟疑",
+  靠近: "紧张",
+  转折: "警觉",
+  高潮: "决断",
+  落点: "松弛",
+  钩子: "不安",
+  插入: "疑惑",
+  余波: "释然",
+};
 
 function normalizeBeat(value: unknown, index: number): string {
   const beat = asText(value, 8);
@@ -110,6 +146,8 @@ function normalizeTransition(value: unknown): string {
   if (transition.includes("黑")) return "黑场";
   if (transition.includes("叠")) return "叠化";
   if (transition.includes("匹配")) return "匹配剪辑";
+  if (transition.includes("无缝")) return "无缝转场";
+  if (transition.includes("甩")) return "甩镜";
   return "切";
 }
 
@@ -159,14 +197,16 @@ export function normalizeAnalysis(raw: unknown, shotCount: number): ScriptAnalys
     if (!action && !pose) return;
     const sceneIndexRaw = Number(record.sceneIndex);
     const dialogue = asText(record.dialogue, 120);
+    const beat = normalizeBeat(record.beat, index);
     shots.push({
-      beat: normalizeBeat(record.beat, index),
+      beat,
       sceneIndex: Number.isFinite(sceneIndexRaw) ? Math.max(0, Math.round(sceneIndexRaw)) : 0,
       size: normalizeSize(record.size),
       camera: normalizeCamera(record.camera),
       action: action || pose,
       pose: pose || action,
       dialogue: dialogue && dialogue !== "无" && dialogue.toLowerCase() !== "none" ? dialogue : "—",
+      emotion: asText(record.emotion, 60) || BEAT_EMOTION[beat] || "情绪克制",
       composition:
         asText(record.composition, 240) || "前景、中景、背景三层关系清楚，主体位于画面三分线附近",
       transition: normalizeTransition(record.transition),

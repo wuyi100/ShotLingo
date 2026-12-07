@@ -8,7 +8,7 @@
  *
  * 输入 JSON 两种形状：
  *   1) 极简模式（只给一句话故事，走本地规则推导）：
- *      { "story": "...", "style": "guoman", "aspect": "9:16", "shotDuration": 3,
+ *      { "story": "...", "style": "guoman", "aspect": "9:16", "shotDuration": 5,
  *        "platform": "jimeng", "shotCount": 10, "mood": "suspense" }
  *   2) 完整模式（推荐：先按 references/script-to-json.md 读懂剧本，再编译）：
  *      { "input": { ...同上... }, "analysis": { "title", "logline", "characters", "scenes", "shots" } }
@@ -24,7 +24,11 @@ import {
   ASPECT_OPTIONS,
   MOOD_OPTIONS,
   PLATFORM_OPTIONS,
+  IMAGE_MODEL_OPTIONS,
+  REFERENCE_VIDEO_OPTIONS,
   SHOT_COUNT_OPTIONS,
+  SHOT_DURATION_MIN,
+  SHOT_DURATION_MAX,
   buildStoryboard,
   buildStoryboardFromAnalysis,
   exportMarkdown,
@@ -46,7 +50,10 @@ function usage() {
   --json         同时输出结构化 JSON（默认与 Markdown 同名 .json）
   --stdout       不写文件，直接把 Markdown 打到终端
   --v <n>        重跑第 n 版节奏变体（只换景别/机位/构图，剧情不变）
-  --demo         用内置《空城计》示例跑一遍`);
+  --demo         用内置《空城计》示例跑一遍
+
+  单镜时长：即梦 / 通用 4–30 秒；可灵 5 或 10 秒。
+  画风、情绪、图片模型、参考视频、一镜到底、旁白等输入字段见 SKILL.md 的“输入 JSON 形状”。`);
 }
 
 function fail(message) {
@@ -89,17 +96,19 @@ function parseArgs(argv) {
   return options;
 }
 
-const REQUIRED_KEYS = {
+const ALLOWED = {
   style: STYLE_OPTIONS.map((item) => item.key),
   aspect: ASPECT_OPTIONS,
   mood: MOOD_OPTIONS.map((item) => item.key),
   platform: PLATFORM_OPTIONS.map((item) => item.key),
+  imageModel: IMAGE_MODEL_OPTIONS.map((item) => item.key),
+  referenceVideo: REFERENCE_VIDEO_OPTIONS.map((item) => item.key),
 };
 
 function validateInput(input, hasAnalysis) {
   const errors = [];
   if (typeof input.story !== "string") errors.push("story 必须是字符串。");
-  for (const [key, allowed] of Object.entries(REQUIRED_KEYS)) {
+  for (const [key, allowed] of Object.entries(ALLOWED)) {
     if (!allowed.includes(input[key])) errors.push(`${key} 只能是：${allowed.join(" / ")}（当前 ${String(input[key])}）`);
   }
   if (hasAnalysis) {
@@ -109,8 +118,22 @@ function validateInput(input, hasAnalysis) {
   } else if (!SHOT_COUNT_OPTIONS.includes(input.shotCount)) {
     errors.push(`极简模式 shotCount 只能是：${SHOT_COUNT_OPTIONS.join(" / ")}（当前 ${String(input.shotCount)}）`);
   }
-  if (![3, 5, 10].includes(input.shotDuration)) {
-    errors.push(`shotDuration 只能是 3 / 5 / 10（当前 ${String(input.shotDuration)}）`);
+  if (!Number.isInteger(input.shotDuration) || input.shotDuration < SHOT_DURATION_MIN || input.shotDuration > SHOT_DURATION_MAX) {
+    errors.push(`shotDuration 为 ${SHOT_DURATION_MIN}–${SHOT_DURATION_MAX} 的整数秒（当前 ${String(input.shotDuration)}）`);
+  } else if (input.platform === "kling" && ![5, 10].includes(input.shotDuration)) {
+    errors.push(`可灵（kling）只支持 5 秒或 10 秒（当前 ${input.shotDuration} 秒）`);
+  }
+  for (const key of ["oneTake"]) {
+    if (typeof input[key] !== "boolean") errors.push(`${key} 必须是 true / false。`);
+  }
+  for (const key of ["narration", "voiceNote", "exclude", "customStyle", "customMood"]) {
+    if (typeof input[key] !== "string") errors.push(`${key} 必须是字符串（可空）。`);
+  }
+  if (input.styleCustomized && !String(input.customStyle ?? "").trim()) {
+    errors.push("styleCustomized 为 true 时 customStyle 不能为空。");
+  }
+  if (input.moodCustomized && !String(input.customMood ?? "").trim()) {
+    errors.push("moodCustomized 为 true 时 customMood 不能为空。");
   }
   if (errors.length) fail(`输入参数不合法：\n  - ${errors.join("\n  - ")}`);
 }
@@ -160,6 +183,7 @@ function main() {
   const parsed = readCase(options.file);
   const { board, warnings } = build(parsed);
   const markdown = exportMarkdown(board);
+  const input = parsed.input;
 
   const base = path.resolve(options.file).replace(/\.json$/i, "");
   const mdPath = options.out ? path.resolve(options.out) : `${base}.storyboard.md`;
@@ -174,11 +198,22 @@ function main() {
   }
 
   const continuity = board.shots.filter((shot) => shot.space !== "same").length;
+  const timelineShots = board.shots.filter((shot) => shot.timeline).length;
   const failed = board.shots.filter((shot) => !shot.anchorOk);
+  const extras = [
+    input.oneTake ? "一镜到底" : "",
+    input.referenceVideo !== "none" ? `参考视频（${board.referenceVideoLabel}）` : "",
+    input.narration ? "旁白" : "",
+    input.exclude ? "排除" : "",
+    input.styleCustomized ? "自定义画风" : "",
+    input.moodCustomized ? "自定义情绪" : "",
+  ].filter(Boolean);
   const lines = [
     "",
     `✓ ${board.title}`,
     `  画风 ${board.styleLabel} ｜ 画幅 ${board.aspect} ｜ 平台 ${board.platformLabel} ｜ ${board.shots.length} 镜 ｜ 总时长 ${board.totalDuration} 秒`,
+    `  单镜 ${board.shots[0]?.duration ?? "-"}s ｜ 图片模型 ${board.imageModelLabel} ｜ 视频入口 ${board.videoEntryLabel} ｜ 时间轴 ${timelineShots} 镜`,
+    ...(extras.length ? [`  附加：${extras.join(" ｜ ")}`] : []),
     `  锚点质检 ${board.shots.length - failed.length}/${board.shots.length}${failed.length ? `（未通过：${failed.map((shot) => `镜 ${String(shot.id).padStart(2, "0")}`).join("、")}）` : " 全绿"}`,
     `  换场/空间补全 ${continuity} 镜 ｜ 转折镜 ${board.director.revealShot} ｜ 封面镜 ${board.director.coverShot}`,
   ];

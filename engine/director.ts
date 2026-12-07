@@ -35,6 +35,7 @@ export interface DirectorPlan {
 
 export interface DirectorContext {
   mood: MoodKey;
+  customMood?: string;
   ending?: string;
   lead: CharacterCard;
   companion: CharacterCard | null;
@@ -67,9 +68,14 @@ const MOOD_CURVE: Record<MoodKey, number[]> = {
   healing: [1, 1, 1, 2, 2, 1, 2, 2, 1, 0, 0, 1],
   comedy: [1, 2, 1, 3, 3, 2, 3, 2, 1, 1, 1, 1],
   daily: [1, 1, 1, 2, 1, 1, 2, 1, 1, 0, 0, 1],
+  romance: [1, 1, 1, 2, 2, 3, 2, 2, 1, 0, 0, 1],
+  thriller: [1, 1, 1, 3, 3, 2, 3, 3, 1, 0, 1, 1],
+  scifi: [1, 1, 2, 2, 2, 2, 3, 3, 2, 0, 1, 1],
+  growth: [1, 1, 1, 2, 2, 2, 3, 3, 2, 0, 1, 1],
+  family: [1, 1, 1, 2, 2, 2, 3, 2, 1, 0, 0, 1],
 };
 
-const PACE = ["先停一拍再动", "两拍内完成", "匀速完成", "一口气完成"];
+const PACE = ["先停住再动", "短促起势", "匀速推进", "快速完成"];
 
 const KEY_MOMENT: Record<MoodKey, string> = {
   suspense: "“它开口了”这件事",
@@ -77,6 +83,11 @@ const KEY_MOMENT: Record<MoodKey, string> = {
   healing: "那句没说完的话",
   comedy: "这个乌龙是怎么闹出来的",
   daily: "那条没回的消息",
+  romance: "两个人终于说出口的那句话",
+  thriller: "门后那件不该存在的东西",
+  scifi: "规则被打破的那一刻",
+  growth: "他决定不再退回原来的位置",
+  family: "那顿没吃完的饭",
 };
 
 const DEFAULT_ENDING: Record<MoodKey, string> = {
@@ -85,6 +96,11 @@ const DEFAULT_ENDING: Record<MoodKey, string> = {
   healing: "灯还亮着的那一点暖",
   comedy: "还没反应过来的那张脸",
   daily: "手机屏幕又亮了一下",
+  romance: "还没牵上的那只手",
+  thriller: "门缝里漏出的那一点光",
+  scifi: "信号另一端传来的回应",
+  growth: "第一次自己做出的选择",
+  family: "桌上还留着的一副碗筷",
 };
 
 export const MOOD_TONE: Record<MoodKey, string> = {
@@ -93,6 +109,11 @@ export const MOOD_TONE: Record<MoodKey, string> = {
   healing: "高调偏柔，阴影很浅，高光柔和不刺眼",
   comedy: "高调均匀，几乎没有死黑，面部全是亮的",
   daily: "自然中间调，反差温和",
+  romance: "高调柔光，暖色包围，肤色通透，阴影边缘柔化",
+  thriller: "极低调，冷绿与暗红点缀，面部大部分藏进阴影",
+  scifi: "冷色基调，硬质轮廓光，局部高饱和光源",
+  growth: "自然中间调，清晨侧光，明暗过渡克制",
+  family: "暖调室内光，柔和顶光与窗光，肤色偏暖",
 };
 
 export const MOOD_RATIO: Record<MoodKey, string> = {
@@ -101,6 +122,11 @@ export const MOOD_RATIO: Record<MoodKey, string> = {
   healing: "2:1",
   comedy: "2:1",
   daily: "3:1",
+  romance: "2:1",
+  thriller: "5:1",
+  scifi: "4:1",
+  growth: "3:1",
+  family: "2:1",
 };
 
 export function sceneKelvin(sceneTime: string, indoor?: boolean): string {
@@ -166,12 +192,18 @@ export function buildDirectorPlan(ctx: DirectorContext): DirectorPlan {
     .filter((item) => ["反应", "转折", "高潮"].includes(item.label) && curve[item.index] === maxIntensity);
   const coverIdx = peakCandidates[0]?.index ?? curve.indexOf(maxIntensity);
 
-  const endingText = ctx.ending?.trim() ? `「${ctx.ending.trim()}」` : DEFAULT_ENDING[ctx.mood];
+  const customMood = ctx.customMood?.trim();
+  const endingText = ctx.ending?.trim()
+    ? `「${ctx.ending.trim()}」`
+    : customMood
+      ? "一个情绪停住的瞬间"
+      : DEFAULT_ENDING[ctx.mood];
   const companionIdx = ctx.beats.findIndex((beat) => beat.companion);
   const lead = ctx.lead;
   const companion = ctx.companion;
+  const keyMoment = customMood ? `“${customMood}”的情绪转折` : KEY_MOMENT[ctx.mood];
 
-  const intent = `先让观众看见${lead.name}在${ctx.sceneName}里的处境，把${KEY_MOMENT[ctx.mood]}压到第 ${revealIdx + 1} 镜（${revealLabel}）才确认，最后落在${endingText}。`;
+  const intent = `先让观众看见${lead.name}在${ctx.sceneName}里的处境，把${keyMoment}压到第 ${revealIdx + 1} 镜（${revealLabel}）才确认，最后落在${endingText}。`;
   const opening = `第一镜只交代${lead.name}和空间，${
     companion && companionIdx >= 0 ? `第 ${companionIdx + 1} 镜才让${companion.name}入画` : "同伴不入画"
   }；观众先看人，再看环境，最后才看线索。`;
@@ -209,7 +241,9 @@ export function buildDirectorPlan(ctx: DirectorContext): DirectorPlan {
     curve,
     beats,
     blocking,
-    tone: MOOD_TONE[ctx.mood],
+    tone: customMood
+      ? `围绕“${customMood}”控制影调；以场景光源为唯一动机，明暗反差与色温保持统一`
+      : MOOD_TONE[ctx.mood],
     kelvin: sceneKelvin(ctx.sceneTime, ctx.indoor),
     ratio: MOOD_RATIO[ctx.mood],
     details: sceneDetails(ctx.sceneTime),
